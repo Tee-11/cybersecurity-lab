@@ -1,6 +1,7 @@
 import ipaddress
 import os
 import re
+import socket
 import sqlite3
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -12,13 +13,19 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-development-key")
 DATABASE = os.environ.get("DATABASE_PATH", "cyberlab.db")
 
-SECURITY_HEADERS = {
-    "Content-Security-Policy": "Helps control which sources a browser may load.",
-    "Strict-Transport-Security": "Tells browsers to use HTTPS for future visits.",
-    "X-Content-Type-Options": "Helps prevent MIME-type sniffing.",
-    "X-Frame-Options": "Helps reduce clickjacking risk.",
+HEADER_INFO = {
+    "Content-Security-Policy": "Controls which sources a browser may load. Review the policy for unsafe or overly broad rules.",
+    "Strict-Transport-Security": "Tells browsers to use HTTPS on future visits. It is meaningful only when served over HTTPS.",
+    "X-Content-Type-Options": "The recommended value is nosniff.",
+    "X-Frame-Options": "Common safe values are DENY or SAMEORIGIN. CSP frame-ancestors is a modern alternative.",
     "Referrer-Policy": "Controls how much referrer information browsers send.",
     "Permissions-Policy": "Controls access to browser features such as camera and microphone.",
+}
+
+VALID_REFERRER_POLICIES = {
+    "no-referrer", "no-referrer-when-downgrade", "origin",
+    "origin-when-cross-origin", "same-origin", "strict-origin",
+    "strict-origin-when-cross-origin", "unsafe-url",
 }
 
 
@@ -51,24 +58,102 @@ def init_db():
 
 
 def validate_public_http_url(value):
-    parsed = urlparse(value.strip())
+    value = value.strip()
+    parsed = urlparse(value)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("Enter a complete http:// or https:// website address.")
     if parsed.username or parsed.password:
         raise ValueError("Website addresses must not contain embedded credentials.")
+
     host = parsed.hostname.lower()
-    if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".local"):
-        raise ValueError("This checker only accepts public website hostnames.")
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        raise ValueError("Local website addresses are not allowed.")
+
     try:
-        address = ipaddress.ip_address(host)
-        if not address.is_global:
-            raise ValueError("Private, local, and reserved IP addresses are not allowed.")
-    except ValueError as error:
-        if "not allowed" in str(error):
-            raise
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
         if re.fullmatch(r"[0-9.]+", host):
             raise ValueError("Enter a valid public hostname.")
-    return value.strip()
+        try:
+            addresses = list({
+                ipaddress.ip_address(item[4][0])
+                for item in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            })
+        except socket.gaierror:
+            raise ValueError("The website hostname could not be resolved.")
+
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("The website must resolve only to public IP addresses.")
+    return value
+
+
+def review_headers(headers, scheme):
+    findings = []
+    for name, description in HEADER_INFO.items():
+        value = headers.get(name, "").strip()
+        status = "Review"
+        explanation = description
+
+        if not value:
+            if name == "Strict-Transport-Security" and scheme != "https":
+                status = "Not assessed"
+                explanation = "This response used HTTP. Check the HTTPS version of the website for HSTS."
+            elif name == "X-Frame-Options" and headers.get("Content-Security-Policy", "").lower().find("frame-ancestors") >= 0:
+                status = "Alternative found"
+                explanation = "X-Frame-Options is absent, but the Content-Security-Policy includes frame-ancestors."
+            else:
+                status = "Missing"
+                explanation = description + " No value was returned in this response."
+        elif name == "Content-Security-Policy":
+            lowered = value.lower()
+            if "unsafe-inline" in lowered or "unsafe-eval" in lowered or "*" in lowered:
+                status = "Review configuration"
+                explanation = "The policy contains unsafe-inline, unsafe-eval, or a wildcard. These can weaken restrictions; check whether they are necessary."
+            else:
+                status = "Present"
+                explanation = "A policy was returned. This basic check does not validate every directive or source."
+        elif name == "Strict-Transport-Security":
+            match = re.search(r"max-age\\s*=\\s*(\\d+)", value, re.I)
+            if scheme != "https":
+                status = "Review"
+                explanation = "HSTS was returned over HTTP. Browsers rely on HSTS delivered securely over HTTPS."
+            elif not match or int(match.group(1)) == 0:
+                status = "Review configuration"
+                explanation = "A positive max-age is normally needed for HSTS to take effect."
+            else:
+                status = "Present"
+                explanation = "A positive max-age was found. This check does not assess the full deployment."
+        elif name == "X-Content-Type-Options":
+            if value.lower() == "nosniff":
+                status = "Present"
+            else:
+                status = "Review configuration"
+                explanation = "The value is not nosniff, which is the commonly recommended setting."
+        elif name == "X-Frame-Options":
+            if value.upper() in ("DENY", "SAMEORIGIN"):
+                status = "Present"
+            else:
+                status = "Review configuration"
+                explanation = "The value is not DENY or SAMEORIGIN. Check whether CSP frame-ancestors is configured."
+        elif name == "Referrer-Policy":
+            policies = [part.strip().lower() for part in value.split(",")]
+            if any(policy in VALID_REFERRER_POLICIES for policy in policies):
+                status = "Present"
+            else:
+                status = "Review configuration"
+                explanation = "The value does not match a commonly recognized Referrer-Policy token."
+        elif name == "Permissions-Policy":
+            if value:
+                status = "Present"
+                explanation = "A policy was returned. This check does not verify whether each directive is appropriately restricted."
+
+        findings.append({
+            "name": name,
+            "value": value or "Not returned",
+            "status": status,
+            "explanation": explanation,
+        })
+    return findings
 
 
 @app.route("/")
@@ -77,7 +162,7 @@ def index():
         devices = connection.execute("SELECT * FROM devices ORDER BY id DESC").fetchall()
         checks = connection.execute("SELECT * FROM checks ORDER BY id DESC LIMIT 5").fetchall()
     return render_template("index.html", devices=devices, checks=checks,
-                           header_count=len(SECURITY_HEADERS))
+                           header_count=len(HEADER_INFO))
 
 
 @app.post("/devices")
@@ -114,27 +199,52 @@ def check_headers():
     if authorized != "yes":
         flash("Confirm that you own the website or have permission to test it.", "error")
         return redirect(url_for("index"))
+
     try:
         target = validate_public_http_url(target)
         response = requests.get(
             target,
-            timeout=8,
-            allow_redirects=True,
-            headers={"User-Agent": "CybersecurityLab/1.0 (basic security-header check)"}
+            timeout=(4, 8),
+            allow_redirects=False,
+            headers={"User-Agent": "CybersecurityLab/1.1 (basic security-header review)"}
         )
-        present = [name for name in SECURITY_HEADERS if name in response.headers]
-        missing = [name for name in SECURITY_HEADERS if name not in response.headers]
-        score = round((len(present) / len(SECURITY_HEADERS)) * 100)
-        grade = "Good" if score >= 80 else "Needs improvement" if score >= 50 else "Review"
+        parsed_target = urlparse(target)
+        findings = review_headers(response.headers, parsed_target.scheme)
+        review_count = sum(
+            item["status"] in ("Missing", "Review", "Review configuration")
+            for item in findings
+        )
+        if review_count == 0:
+            assessment = "No issues flagged in this limited header review"
+        elif review_count <= 2:
+            assessment = "Some header settings need review"
+        else:
+            assessment = "Several header settings need review"
+
+        present_count = sum(item["status"] in ("Present", "Alternative found") for item in findings)
+        review_summary = f"{present_count} present or alternative · {review_count} to review"
+        missing_summary = ", ".join(
+            item["name"] for item in findings
+            if item["status"] in ("Missing", "Review", "Review configuration")
+        ) or "No findings flagged"
         with db() as connection:
             connection.execute(
                 "INSERT INTO checks (target, grade, missing_headers, checked_at) VALUES (?, ?, ?, ?)",
-                (target, f"{grade} ({score}%)", ", ".join(missing),
+                (target, review_summary + " (not a security score)", missing_summary,
                  datetime.now(timezone.utc).isoformat(timespec="seconds"))
             )
-        return render_template("result.html", target=target, response=response,
-                               present=present, missing=missing,
-                               descriptions=SECURITY_HEADERS, score=score, grade=grade)
+
+        redirect_location = response.headers.get("Location")
+        return render_template(
+            "result.html",
+            target=target,
+            final_url=response.url,
+            response=response,
+            findings=findings,
+            assessment=assessment,
+            review_count=review_count,
+            redirect_location=redirect_location,
+        )
     except (ValueError, requests.RequestException) as error:
         flash(f"Check could not be completed: {error}", "error")
         return redirect(url_for("index"))
