@@ -90,3 +90,18 @@ footer{text-align:center;color:#64758b;font:10px 'DM Mono';letter-spacing:1px;pa
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.hero-symbol{display:none}.top-note{font-size:9px}.wrap{padding:30px 16px}.topbar{padding:12px 16px}.device-form{grid-template-columns:1fr}.wide,.device-form .button{grid-column:auto}}
 @media(max-width:520px){.stats{grid-template-columns:1fr}.stat{padding:16px}.panel{padding:16px}.hero{margin-top:4px}.panel-head{align-items:flex-start}.pill{font-size:8px}.score-card{align-items:flex-start}.score-card strong{font-size:38px}.score-ring{width:72px;height:72px;flex-basis:72px;font-size:13px}.error-card{padding:32px 20px}.top-note{max-width:145px;text-align:right;line-height:1.5}}
+
+
+/* Detailed header review results */
+.url-break{overflow-wrap:anywhere;word-break:break-word}
+.score-card h2{max-width:520px;font-size:clamp(18px,3vw,25px);line-height:1.35;margin:8px 0}
+.score-ring small{display:block;font:9px Manrope;color:var(--muted);text-align:center}
+.detail-row{display:grid;grid-template-columns:minmax(110px,150px) minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:12px}
+.detail-row strong{color:#b9c6d8}
+.finding-row{padding:15px 0;border-top:1px solid var(--line);min-width:0}
+.finding-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.finding-heading strong{font-size:13px;overflow-wrap:anywhere}
+.header-value{display:block;margin:10px 0;padding:11px 12px;border:1px solid #263950;border-radius:7px;background:#09111e;color:#b9d8e4;font:11px/1.6 'DM Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.finding-row small{display:block;color:var(--muted);font-size:12px;line-height:1.6}
+.limits-list{padding-left:20px;color:var(--muted);font-size:12px;line-height:1.8}
+@media(max-width:520px){.detail-row{grid-template-columns:1fr;gap:5px}.finding-heading{align-items:flex-start;flex-direction:column}.finding-heading .result-tag{text-align:left}}
