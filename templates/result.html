@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review results · CyberLab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body><header class="topbar"><a class="brand" href="/">◈ CYBER<span>LAB</span></a><a class="back" href="/">← Dashboard</a></header>
+<main class="wrap narrow">
+  <p class="eyebrow">WEBSITE SECURITY REVIEW</p><h1>Review <span>results</span></h1>
+  <p class="muted">{{ target }}</p>
+  <section class="score-card"><div><span class="eyebrow">HEADER COVERAGE</span><strong>{{ score }}%</strong><p>{{ grade }} · HTTP {{ response.status_code }}</p></div><div class="score-ring">{{ score }}%</div></section>
+  <section class="panel"><h2>Headers found</h2>
+    {% for name in present %}<div class="header-row"><span class="check">✓</span><div><strong>{{ name }}</strong><small>{{ descriptions[name] }}</small></div></div>{% else %}<p class="empty">None of the reviewed headers were found.</p>{% endfor %}
+  </section>
+  <section class="panel"><h2>Headers missing</h2>
+    {% for name in missing %}<div class="header-row"><span class="missing">!</span><div><strong>{{ name }}</strong><small>{{ descriptions[name] }}</small></div></div>{% else %}<p class="empty">All reviewed headers were present.</p>{% endfor %}
+  </section>
+  <p class="disclaimer">This is a basic automated check, not a full security audit. Some headers may be unnecessary depending on the website. Review each finding before making changes.</p>
+  <a class="button inline-button" href="/">Return to dashboard</a>
+</main></body></html>
