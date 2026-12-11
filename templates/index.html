@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cybersecurity Lab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"> <span class="brand-mark">◈</span> CYBER<span>LAB</span></a>
+    <span class="top-note"><i></i> DEFENSIVE SECURITY WORKSPACE</span>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">YOUR SECURITY WORKSPACE</p>
+        <h1>Know your <span>security posture.</span></h1>
+        <p class="muted">Keep an inventory of your own devices and review basic security headers on websites you are authorized to test.</p>
+      </div>
+      <div class="hero-symbol">⌘</div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="messages">{% for category, message in messages %}<div class="notice {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section class="stats">
+      <article class="stat"><span>MY INVENTORY</span><strong>{{ devices|length }}</strong><small>Manually registered devices</small></article>
+      <article class="stat"><span>HEADER CONTROLS</span><strong>{{ header_count }}</strong><small>Checks available</small></article>
+      <article class="stat"><span>RECENT REVIEWS</span><strong>{{ checks|length }}</strong><small>Latest saved results</small></article>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <div class="panel-head"><div><p class="eyebrow">ASSET MANAGEMENT</p><h2>My devices</h2></div><span class="pill">PRIVATE INVENTORY</span></div>
+        <form action="/devices" method="post" class="device-form">
+          <label>Device name<input name="label" maxlength="80" placeholder="e.g. My Android phone" required></label>
+          <label>Type<select name="device_type"><option>Phone</option><option>Computer</option><option>Tablet</option><option>Router</option><option>Other</option></select></label>
+          <label class="wide">Notes<input name="notes" maxlength="240" placeholder="Optional model or security notes"></label>
+          <button class="button" type="submit">+ Add my device</button>
+        </form>
+        <div class="device-list">
+          {% for device in devices %}
+          <div class="device-row"><div class="device-icon">▣</div><div class="device-info"><strong>{{ device['label'] }}</strong><small>{{ device['device_type'] }} · Added {{ device['created_at'][:10] }}</small>{% if device['notes'] %}<small>{{ device['notes'] }}</small>{% endif %}</div><form action="/devices/{{ device['id'] }}/delete" method="post"><button class="text-button" type="submit">Remove</button></form></div>
+          {% else %}<p class="empty">No devices added yet. Add your own device above to start your inventory.</p>{% endfor %}
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head"><div><p class="eyebrow">WEB SECURITY</p><h2>Security-header review</h2></div><span class="pill blue">BASIC CHECK</span></div>
+        <p class="muted small">Reviews common browser security headers. It does not exploit vulnerabilities or attempt to log in.</p>
+        <form action="/check-headers" method="post" class="check-form">
+          <label>Website URL<input type="url" name="target" placeholder="https://example.com" required></label>
+          <label class="consent"><input type="checkbox" name="authorized" value="yes" required><span>I own this website or have explicit permission to check it.</span></label>
+          <button class="button" type="submit">Review security headers →</button>
+        </form>
+        <div class="safe-note"><strong>Use responsibly</strong><p>Only test websites you own or are authorized to assess. The checker accepts public website addresses only.</p></div>
+      </article>
+    </section>
+
+    <section class="panel history">
+      <div class="panel-head"><div><p class="eyebrow">ACTIVITY</p><h2>Recent website reviews</h2></div></div>
+      {% for check in checks %}
+      <div class="history-row"><div><strong>{{ check['target'] }}</strong><small>{{ check['checked_at'][:19].replace('T', ' ') }} UTC</small></div><span class="result-tag">{{ check['grade'] }}</span></div>
+      {% else %}<p class="empty">No website reviews yet.</p>{% endfor %}
+    </section>
+    <footer>CYBERLAB · Learn defensively. Test only with permission.</footer>
+  </main>
+</body>
+</html>
