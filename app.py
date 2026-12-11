@@ -113,7 +113,7 @@ def review_headers(headers, scheme):
                 status = "Present"
                 explanation = "A policy was returned. This basic check does not validate every directive or source."
         elif name == "Strict-Transport-Security":
-            match = re.search(r"max-age\\s*=\\s*(\\d+)", value, re.I)
+            match = re.search(r"max-age\s*=\s*(\d+)", value, re.I)
             if scheme != "https":
                 status = "Review"
                 explanation = "HSTS was returned over HTTP. Browsers rely on HSTS delivered securely over HTTPS."
