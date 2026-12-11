@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080d17">
   <title>Review results · CyberLab</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=3) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=4) }}">
 </head>
 <body>
   <header class="topbar">
@@ -15,36 +15,54 @@
   <main class="wrap narrow">
     <p class="eyebrow">WEBSITE SECURITY REVIEW</p>
     <h1>Review <span>results.</span></h1>
-    <p class="muted">{{ target }}</p>
+    <p class="muted url-break">{{ target }}</p>
 
     <section class="score-card">
       <div>
-        <span class="eyebrow">HEADER COVERAGE</span>
-        <strong>{{ score }}%</strong>
-        <p>{{ grade }} · HTTP {{ response.status_code }}</p>
+        <span class="eyebrow">LIMITED HEADER REVIEW</span>
+        <h2>{{ assessment }}</h2>
+        <p>HTTP status: <strong>{{ response.status_code }}</strong></p>
       </div>
-      <div class="score-ring">{{ score }}%</div>
+      <div class="score-ring">{{ findings|length }}<small> checks</small></div>
     </section>
 
     <section class="panel">
-      <div class="panel-head"><div><p class="eyebrow">POSITIVE FINDINGS</p><h2>Headers found</h2></div><span class="pill">PRESENT</span></div>
-      {% for name in present %}
-        <div class="header-row"><span class="check">✓</span><div><strong>{{ name }}</strong><small>{{ descriptions[name] }}</small></div></div>
-      {% else %}
-        <p class="empty">None of the reviewed headers were found.</p>
+      <div class="panel-head"><div><p class="eyebrow">RESPONSE DETAILS</p><h2>What the server returned</h2></div></div>
+      <div class="detail-row"><strong>Requested URL</strong><span class="url-break">{{ target }}</span></div>
+      <div class="detail-row"><strong>Response URL</strong><span class="url-break">{{ final_url }}</span></div>
+      <div class="detail-row"><strong>HTTP status</strong><span>{{ response.status_code }} {{ response.reason }}</span></div>
+      {% if redirect_location %}
+        <div class="notice">The server returned a redirect to {{ redirect_location }}. CyberLab did not follow it. Check the destination separately if it is a website you are authorized to assess.</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><p class="eyebrow">HEADER-BY-HEADER</p><h2>Findings and returned values</h2></div></div>
+      {% for item in findings %}
+        <div class="finding-row">
+          <div class="finding-heading">
+            <strong>{{ item.name }}</strong>
+            <span class="result-tag">{{ item.status }}</span>
+          </div>
+          <code class="header-value">{{ item.value }}</code>
+          <small>{{ item.explanation }}</small>
+        </div>
       {% endfor %}
     </section>
 
     <section class="panel">
-      <div class="panel-head"><div><p class="eyebrow">ITEMS TO REVIEW</p><h2>Headers missing</h2></div><span class="pill blue">REVIEW</span></div>
-      {% for name in missing %}
-        <div class="header-row"><span class="missing">!</span><div><strong>{{ name }}</strong><small>{{ descriptions[name] }}</small></div></div>
-      {% else %}
-        <p class="empty">All reviewed headers were present.</p>
-      {% endfor %}
+      <p class="eyebrow">IMPORTANT LIMITS</p>
+      <h2>What this result does not prove</h2>
+      <ul class="limits-list">
+        <li>It checks only six response headers from one HTTP response.</li>
+        <li>It does not test website code, accounts, databases, login security, TLS quality, or software vulnerabilities.</li>
+        <li>A header can be present but still be incorrectly configured. Automated checks cannot understand every website's needs.</li>
+        <li>A redirect is not followed, so this report applies to the response from the URL you entered.</li>
+        <li>This is not a full security audit, certification, or guarantee that the website is safe.</li>
+      </ul>
     </section>
 
-    <p class="disclaimer">This is a basic automated check, not a full security audit. Some headers may be unnecessary depending on the website. Review each finding before making changes.</p>
+    <p class="disclaimer">Use this report as a learning aid. Confirm findings manually and test only websites you own or have explicit permission to assess.</p>
     <a class="button inline-button" href="/">← Return to dashboard</a>
     <footer>CYBERLAB · Learn defensively. Test only with permission.</footer>
   </main>
