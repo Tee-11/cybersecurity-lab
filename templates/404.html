@@ -1,1 +1,26 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found · CyberLab</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body><main class="wrap narrow"><h1>Page not found</h1><p class="muted">That page does not exist.</p><a class="button inline-button" href="/">Back to dashboard</a></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <title>Page not found · CyberLab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=3) }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">◈</span> CYBER<span>LAB</span></a>
+    <span class="top-note"><i></i> DEFENSIVE SECURITY WORKSPACE</span>
+  </header>
+  <main class="wrap narrow">
+    <section class="error-card">
+      <div class="error-mark">⌁</div>
+      <p class="error-code">ERROR 404</p>
+      <h1>Page not <span>found.</span></h1>
+      <p class="muted">The page you're looking for doesn't exist or may have been moved. Check the address or return to your dashboard.</p>
+      <a class="button" href="/">Back to dashboard</a>
+    </section>
+    <footer>CYBERLAB · Learn defensively. Test only with permission.</footer>
+  </main>
+</body>
+</html>
