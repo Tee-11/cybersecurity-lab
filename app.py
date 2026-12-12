@@ -549,6 +549,8 @@ def find_site_bugs(start_url):
     checked_pages = set()
     pending_pages = [start_url]
     checked_urls = set()
+    discovered_links = []
+    discovered_link_urls = set()
     broken_count = 0
     checked_links = 0
     checked_resources = 0
@@ -607,7 +609,19 @@ def find_site_bugs(start_url):
                 continue
             absolute = urldefrag(urljoin(page_url, raw_link))[0]
             parsed = urlparse(absolute)
-            if parsed.scheme not in ("http", "https") or parsed.hostname != origin_host or parsed.port != origin_port:
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                continue
+
+            if absolute not in discovered_link_urls and len(discovered_links) < 100:
+                discovered_link_urls.add(absolute)
+                is_internal = parsed.hostname.lower() == origin_host and parsed.port == origin_port
+                discovered_links.append({
+                    "url": absolute,
+                    "type": "Internal" if is_internal else "External",
+                    "source_page": page_url,
+                })
+
+            if parsed.hostname.lower() != origin_host or parsed.port != origin_port:
                 continue
             if absolute not in checked_urls and absolute not in pending_pages and len(checked_pages) < 6:
                 pending_pages.append(absolute)
@@ -656,6 +670,8 @@ def find_site_bugs(start_url):
         "broken_count": broken_count,
         "links_checked": checked_links,
         "resources_checked": checked_resources,
+        "discovered_links": discovered_links,
+        "links_truncated": len(discovered_links) >= 100,
         "truncated": bool(pending_pages) or len(checked_urls) >= 24,
     }
 
