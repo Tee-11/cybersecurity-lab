@@ -331,6 +331,170 @@ def check_code():
     )
 
 
+def scan_website_response(response, requested_url):
+    parsed = urlparse(requested_url)
+    findings = []
+
+    def add(title, severity, status, details):
+        findings.append({
+            "title": title,
+            "severity": severity,
+            "status": status,
+            "details": details,
+        })
+
+    if parsed.scheme == "https":
+        add("HTTPS connection", "Info", "Passed",
+            "The connection used HTTPS and the TLS certificate was verified by the HTTP client.")
+    else:
+        add("HTTPS connection", "High", "Needs attention",
+            "The submitted URL uses HTTP, so this request was not protected by HTTPS.")
+
+    headers = response.headers
+    if parsed.scheme == "https" and headers.get("Strict-Transport-Security"):
+        hsts = headers.get("Strict-Transport-Security", "")
+        max_age = re.search(r"max-age\\s*=\\s*(\\d+)", hsts, re.I)
+        if max_age and int(max_age.group(1)) > 0:
+            add("HTTP Strict Transport Security", "Info", "Passed",
+                "A positive HSTS max-age was returned. Other HSTS directives were not fully assessed.")
+        else:
+            add("HTTP Strict Transport Security", "Medium", "Review",
+                "The HSTS header is present but a positive max-age was not confirmed.")
+    elif parsed.scheme == "https":
+        add("HTTP Strict Transport Security", "Medium", "Review",
+            "No HSTS header was returned in this response.")
+
+    csp = headers.get("Content-Security-Policy", "")
+    if not csp:
+        add("Content Security Policy", "Medium", "Review",
+            "No Content-Security-Policy header was returned. Some sites may enforce policy another way.")
+    elif "unsafe-eval" in csp.lower() or "unsafe-inline" in csp.lower() or "*" in csp:
+        add("Content Security Policy", "Medium", "Review",
+            "The policy contains potentially broad or unsafe directives. Review the full policy and site requirements.")
+    else:
+        add("Content Security Policy", "Info", "Present",
+            "A Content-Security-Policy header was returned; this quick check does not validate all directives.")
+
+    if headers.get("X-Content-Type-Options", "").lower() != "nosniff":
+        add("MIME type protection", "Low", "Review",
+            "X-Content-Type-Options: nosniff was not found.")
+    else:
+        add("MIME type protection", "Info", "Passed",
+            "The recommended nosniff value was returned.")
+
+    if not headers.get("X-Frame-Options") and "frame-ancestors" not in csp.lower():
+        add("Clickjacking protection", "Low", "Review",
+            "Neither X-Frame-Options nor a CSP frame-ancestors directive was detected.")
+    else:
+        add("Clickjacking protection", "Info", "Present",
+            "A common framing restriction was detected.")
+
+    set_cookie_values = []
+    raw_headers = getattr(getattr(response, "raw", None), "headers", None)
+    if raw_headers and hasattr(raw_headers, "getlist"):
+        set_cookie_values = raw_headers.getlist("Set-Cookie")
+    if not set_cookie_values and headers.get("Set-Cookie"):
+        set_cookie_values = [headers.get("Set-Cookie")]
+
+    if not set_cookie_values:
+        add("Cookie flags", "Info", "Not observed",
+            "No Set-Cookie header was returned in this response, so cookie flags could not be assessed.")
+    else:
+        cookie_issues = []
+        for cookie in set_cookie_values:
+            lower_cookie = cookie.lower()
+            if parsed.scheme == "https" and "; secure" not in lower_cookie and not lower_cookie.endswith("; secure"):
+                cookie_issues.append("Secure flag absent")
+            if "; httponly" not in lower_cookie:
+                cookie_issues.append("HttpOnly flag absent")
+            if "samesite=" not in lower_cookie:
+                cookie_issues.append("SameSite attribute absent")
+        if cookie_issues:
+            add("Cookie flags", "Medium", "Review",
+                "One or more cookies may be missing recommended flags: " + "; ".join(sorted(set(cookie_issues))) + ". Check each cookie individually.")
+        else:
+            add("Cookie flags", "Info", "Passed",
+                "The returned cookies included the checked security attributes.")
+
+    server_header = headers.get("Server")
+    powered_by = headers.get("X-Powered-By")
+    if server_header or powered_by:
+        exposed = []
+        if server_header:
+            exposed.append("Server: " + server_header[:120])
+        if powered_by:
+            exposed.append("X-Powered-By: " + powered_by[:120])
+        add("Server information disclosure", "Low", "Information exposed",
+            "The response reveals technology information: " + "; ".join(exposed) + ". This is not proof of a vulnerability.")
+    else:
+        add("Server information disclosure", "Info", "No obvious banner",
+            "No Server or X-Powered-By value was visible in the response.")
+
+    cors = headers.get("Access-Control-Allow-Origin", "")
+    credentials = headers.get("Access-Control-Allow-Credentials", "").lower()
+    if cors == "*" and credentials == "true":
+        add("CORS configuration", "High", "Review urgently",
+            "The response combines wildcard Access-Control-Allow-Origin with credentials. Verify the actual CORS behavior and correct the policy.")
+    elif cors == "*":
+        add("CORS configuration", "Low", "Review",
+            "A wildcard CORS origin is configured. Confirm that public cross-origin access is intentional.")
+    else:
+        add("CORS configuration", "Info", "No wildcard detected",
+            "No wildcard Access-Control-Allow-Origin value was detected in this response.")
+
+    if response.is_redirect:
+        add("Redirect handling", "Info", "Redirect returned",
+            "The server returned a redirect. CyberLab did not follow it; scan the destination separately if authorized.")
+
+    return findings
+
+
+@app.post("/scan-website")
+def scan_website():
+    target = request.form.get("scan_target", "").strip()
+    authorized = request.form.get("scan_authorized")
+    if authorized != "yes":
+        flash("Confirm that you own the website or have permission to scan it.", "error")
+        return redirect(url_for("index"))
+
+    try:
+        target = validate_public_http_url(target)
+        response = requests.get(
+            target,
+            timeout=(4, 8),
+            allow_redirects=False,
+            stream=True,
+            headers={"User-Agent": "CybersecurityLab/1.2 (authorized passive security review)"},
+        )
+        try:
+            findings = scan_website_response(response, target)
+            status_code = response.status_code
+            reason = response.reason
+            final_url = response.url
+            redirect_location = response.headers.get("Location")
+        finally:
+            response.close()
+
+        high_count = sum(item["severity"] == "High" for item in findings)
+        medium_count = sum(item["severity"] == "Medium" for item in findings)
+        low_count = sum(item["severity"] == "Low" for item in findings)
+        return render_template(
+            "scan_result.html",
+            target=target,
+            final_url=final_url,
+            status_code=status_code,
+            reason=reason,
+            redirect_location=redirect_location,
+            findings=findings,
+            high_count=high_count,
+            medium_count=medium_count,
+            low_count=low_count,
+        )
+    except (ValueError, requests.RequestException) as error:
+        flash(f"Website scan could not be completed: {error}", "error")
+        return redirect(url_for("index"))
+
+
 @app.errorhandler(404)
 def not_found(_error):
     return render_template("404.html"), 404
