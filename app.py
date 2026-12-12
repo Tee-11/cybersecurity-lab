@@ -1,10 +1,11 @@
 import ipaddress
+from html.parser import HTMLParser
 import os
 import re
 import socket
 import sqlite3
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urldefrag
 
 import requests
 from flask import Flask, flash, redirect, render_template, request, url_for
@@ -492,6 +493,185 @@ def scan_website():
         )
     except (ValueError, requests.RequestException) as error:
         flash(f"Website scan could not be completed: {error}", "error")
+        return redirect(url_for("index"))
+
+
+class PageLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.resources = []
+        self.forms_without_method = 0
+        self._in_form = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "a" and values.get("href"):
+            self.links.append(values["href"].strip())
+        if tag in ("script", "img", "link", "source") and values.get("src"):
+            self.resources.append(values["src"].strip())
+        if tag == "link" and values.get("href"):
+            self.resources.append(values["href"].strip())
+        if tag == "form" and not values.get("method"):
+            self.forms_without_method += 1
+
+
+def read_small_response(url):
+    response = requests.get(
+        url,
+        timeout=(4, 6),
+        allow_redirects=False,
+        stream=True,
+        headers={"User-Agent": "CybersecurityLab/1.3 (authorized site health review)"},
+    )
+    chunks = []
+    total = 0
+    try:
+        for chunk in response.iter_content(chunk_size=8192):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > 750000:
+                break
+            chunks.append(chunk)
+        body = b"".join(chunks)
+        encoding = response.encoding or "utf-8"
+        return response.status_code, response.headers, body.decode(encoding, errors="replace"), response.headers.get("Content-Type", "")
+    finally:
+        response.close()
+
+
+def find_site_bugs(start_url):
+    base = urlparse(start_url)
+    origin_host = (base.hostname or "").lower()
+    origin_port = base.port
+    findings = []
+    checked_pages = set()
+    pending_pages = [start_url]
+    checked_urls = set()
+    broken_count = 0
+    checked_links = 0
+    checked_resources = 0
+
+    def add(kind, url, status, detail, fix):
+        findings.append({
+            "kind": kind,
+            "url": url,
+            "status": status,
+            "detail": detail,
+            "fix": fix,
+        })
+
+    while pending_pages and len(checked_pages) < 6 and len(checked_urls) < 24:
+        page_url = pending_pages.pop(0)
+        page_url, _fragment = urldefrag(page_url)
+        if page_url in checked_pages:
+            continue
+        parsed_page = urlparse(page_url)
+        if parsed_page.scheme not in ("http", "https") or parsed_page.hostname != origin_host or parsed_page.port != origin_port:
+            continue
+        try:
+            validate_public_http_url(page_url)
+            status, headers, html, content_type = read_small_response(page_url)
+        except (ValueError, requests.RequestException) as error:
+            add("Page request", page_url, "Could not check", str(error), "Check the URL, DNS, hosting service and network connection.")
+            checked_pages.add(page_url)
+            continue
+
+        checked_pages.add(page_url)
+        checked_urls.add(page_url)
+        if status >= 400:
+            broken_count += 1
+            add("Page response", page_url, str(status), "This page returned an HTTP error status.", "Check the route, page file, server logs and any rewrite rules.")
+            continue
+        if 300 <= status < 400:
+            add("Redirect", page_url, str(status), "The page redirects. CyberLab did not follow redirects.", "Confirm the redirect destination and update internal links to the intended canonical URL.")
+            continue
+        if "text/html" not in content_type.lower():
+            continue
+
+        parser = PageLinkParser()
+        try:
+            parser.feed(html)
+        except Exception:
+            add("HTML parsing", page_url, "Could not fully parse", "The page contains markup that the simple parser could not fully read.", "Validate the page with an HTML validator and inspect browser developer tools.")
+            continue
+
+        if parser.forms_without_method:
+            add("Form method", page_url, "Review", f"{parser.forms_without_method} form(s) do not specify a method.", "Set an explicit method such as GET for searches or POST for changes; ensure sensitive forms use HTTPS.")
+
+        for raw_link in parser.links:
+            if len(checked_urls) >= 24:
+                break
+            if not raw_link or raw_link.startswith(("#", "mailto:", "tel:", "javascript:", "data:")):
+                continue
+            absolute = urldefrag(urljoin(page_url, raw_link))[0]
+            parsed = urlparse(absolute)
+            if parsed.scheme not in ("http", "https") or parsed.hostname != origin_host or parsed.port != origin_port:
+                continue
+            if absolute not in checked_urls and absolute not in pending_pages and len(checked_pages) < 6:
+                pending_pages.append(absolute)
+            if absolute in checked_urls:
+                continue
+            try:
+                validate_public_http_url(absolute)
+                link_status, _h, _body, _ct = read_small_response(absolute)
+                checked_urls.add(absolute)
+                checked_links += 1
+                if link_status >= 400:
+                    broken_count += 1
+                    add("Internal link", absolute, str(link_status), "An internal link returned an HTTP error.", "Correct the href, restore the missing page, or add an appropriate redirect.")
+                elif 300 <= link_status < 400:
+                    add("Internal link", absolute, str(link_status), "This internal link redirects.", "Update the link to point directly to the intended destination where appropriate.")
+            except (ValueError, requests.RequestException) as error:
+                checked_urls.add(absolute)
+                add("Internal link", absolute, "Could not check", str(error), "Check whether the route exists and whether the server is reachable.")
+
+        for raw_resource in parser.resources:
+            if len(checked_urls) >= 24:
+                break
+            if not raw_resource or raw_resource.startswith(("data:", "javascript:")):
+                continue
+            resource_url = urldefrag(urljoin(page_url, raw_resource))[0]
+            parsed = urlparse(resource_url)
+            if parsed.scheme not in ("http", "https") or parsed.hostname != origin_host or parsed.port != origin_port or resource_url in checked_urls:
+                continue
+            try:
+                validate_public_http_url(resource_url)
+                resource_status, _h, _body, _ct = read_small_response(resource_url)
+                checked_urls.add(resource_url)
+                checked_resources += 1
+                if resource_status >= 400:
+                    add("Page resource", resource_url, str(resource_status), "An image, script, stylesheet or other same-site resource returned an HTTP error.", "Check the file path, filename capitalization, deployment folder and static-file configuration.")
+            except (ValueError, requests.RequestException) as error:
+                checked_urls.add(resource_url)
+                add("Page resource", resource_url, "Could not check", str(error), "Check that the resource exists and is reachable from the website.")
+
+    if not findings:
+        add("Basic page and link checks", start_url, "No issue detected", "No broken same-site links or obvious page errors were found within the limited pages checked.", "Review the website manually and test its interactive features in a browser.")
+    return {
+        "findings": findings,
+        "pages_checked": len(checked_pages),
+        "urls_checked": len(checked_urls),
+        "broken_count": broken_count,
+        "links_checked": checked_links,
+        "resources_checked": checked_resources,
+        "truncated": bool(pending_pages) or len(checked_urls) >= 24,
+    }
+
+
+@app.post("/find-bugs")
+def find_bugs():
+    target = request.form.get("bug_target", "").strip()
+    if request.form.get("bug_authorized") != "yes":
+        flash("Confirm that you own the website or have permission to check it.", "error")
+        return redirect(url_for("index"))
+    try:
+        target = validate_public_http_url(target)
+        report = find_site_bugs(target)
+        return render_template("bug_result.html", target=target, **report)
+    except (ValueError, requests.RequestException) as error:
+        flash(f"Bug check could not be completed: {error}", "error")
         return redirect(url_for("index"))
 
 
