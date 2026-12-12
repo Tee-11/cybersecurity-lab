@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cybersecurity Lab</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=5) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=6) }}">
 </head>
 <body>
   <header class="topbar">
@@ -90,6 +90,18 @@
         <button class="button" type="submit">Scan website →</button>
       </form>
       <div class="safe-note"><strong>Scan boundaries</strong><p>Checks visible response headers, cookie flags, HTTPS connection and basic CORS/server information. It does not exploit the site, crawl pages, test logins, or inspect private source code.</p></div>
+    </section>
+
+
+    <section class="panel bug-panel">
+      <div class="panel-head"><div><p class="eyebrow">WEBSITE QUALITY CHECK</p><h2>Website bug finder</h2></div><span class="pill blue">LIMITED CRAWL</span></div>
+      <p class="muted small">Enter your website URL to check a small number of same-site pages, links and resources for HTTP errors. It will not change your website.</p>
+      <form action="/find-bugs" method="post" class="check-form">
+        <label>Website URL<input type="url" name="bug_target" placeholder="https://yourwebsite.com" required></label>
+        <label class="consent"><input type="checkbox" name="bug_authorized" value="yes" required><span>I own this website or have permission to check its pages and links.</span></label>
+        <button class="button" type="submit">Find website bugs →</button>
+      </form>
+      <div class="safe-note"><strong>What it checks</strong><p>Broken same-site links, HTTP error pages, unavailable same-site images/scripts/stylesheets, redirects and forms without an explicit method. It checks up to 6 HTML pages and 24 URLs.</p></div>
     </section>
 
     <section class="panel history">
