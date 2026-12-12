@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cybersecurity Lab</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=4) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=5) }}">
 </head>
 <body>
   <header class="topbar">
@@ -78,6 +78,18 @@
         <button class="button" type="submit">Analyse my code →</button>
       </form>
       <div class="safe-note"><strong>What it checks</strong><p>Selected patterns such as dynamic code execution, possible SQL query interpolation, hard-coded secrets and risky browser DOM operations. It is not a full code audit.</p></div>
+    </section>
+
+
+    <section class="panel scan-panel">
+      <div class="panel-head"><div><p class="eyebrow">PASSIVE WEBSITE SECURITY</p><h2>URL vulnerability scanner</h2></div><span class="pill blue">NON-INVASIVE</span></div>
+      <p class="muted small">Enter a website URL to review its normal HTTP response for common security configuration issues. One request only; redirects are not followed.</p>
+      <form action="/scan-website" method="post" class="check-form">
+        <label>Website URL<input type="url" name="scan_target" placeholder="https://yourwebsite.com" required></label>
+        <label class="consent"><input type="checkbox" name="scan_authorized" value="yes" required><span>I own this website or have explicit permission to perform this security review.</span></label>
+        <button class="button" type="submit">Scan website →</button>
+      </form>
+      <div class="safe-note"><strong>Scan boundaries</strong><p>Checks visible response headers, cookie flags, HTTPS connection and basic CORS/server information. It does not exploit the site, crawl pages, test logins, or inspect private source code.</p></div>
     </section>
 
     <section class="panel history">
