@@ -250,6 +250,87 @@ def check_headers():
         return redirect(url_for("index"))
 
 
+CODE_RULES = {
+    "python": [
+        (r"\beval\s*\(", "High", "Use safer parsing or explicit logic instead of evaluating text as Python.", "Dynamic code evaluation"),
+        (r"\bexec\s*\(", "High", "Avoid executing dynamically supplied code. Use explicit, limited operations.", "Dynamic code execution"),
+        (r"\bshell\s*=\s*True", "High", "Avoid shell=True with values influenced by users. Prefer argument lists and validated inputs.", "Shell command execution"),
+        (r"\bdebug\s*=\s*True", "Medium", "Disable Flask debug mode outside local development.", "Debug mode enabled"),
+        (r"\b(cursor|connection)\.execute\s*\(\s*f[\"']", "High", "Use parameterized SQL placeholders instead of building SQL with f-strings.", "Possible SQL query interpolation"),
+    ],
+    "javascript": [
+        (r"\beval\s*\(", "High", "Avoid eval(). Parse data as JSON and call known functions explicitly.", "Dynamic code evaluation"),
+        (r"\.innerHTML\s*=", "Medium", "If content can include user input, use textContent or sanitize it with a trusted sanitizer.", "HTML injection risk"),
+        (r"\bdocument\.write\s*\(", "Medium", "Prefer safe DOM methods such as createElement() and textContent.", "Unsafe document writing"),
+        (r"\bnew\s+Function\s*\(", "High", "Avoid constructing executable code from strings.", "Dynamic function construction"),
+    ],
+    "html": [
+        (r"\bon(?:click|load|error|mouseover)\s*=", "Medium", "Move event handling into reviewed JavaScript files and avoid inline handlers where possible.", "Inline event handler"),
+        (r"<script\b[^>]*\bsrc\s*=\s*[\"']http://", "Medium", "Load scripts over HTTPS and verify that third-party scripts are trusted.", "Non-HTTPS script source"),
+        (r"<form\b[^>]*\bmethod\s*=\s*[\"']get[\"'][^>]*>[\s\S]{0,1200}<input\b[^>]*type\s*=\s*[\"']password", "Medium", "Do not submit passwords in URL query strings. Use POST over HTTPS.", "Password field in a GET form"),
+    ],
+}
+
+
+def analyze_source_code(source, language):
+    findings = []
+    lines = source.splitlines()
+    for line_number, line in enumerate(lines, start=1):
+        for pattern, severity, recommendation, title in CODE_RULES[language]:
+            if re.search(pattern, line, re.I):
+                findings.append({
+                    "line": line_number,
+                    "severity": severity,
+                    "title": title,
+                    "snippet": line.strip()[:220],
+                    "recommendation": recommendation,
+                })
+
+        secret_pattern = (
+            r"(?i)(?:api[_-]?key|secret[_-]?key|password|passwd|token)"
+            r"\s*[:=]\s*[\"'][^\"']{8,}[\"']"
+        )
+        if re.search(secret_pattern, line):
+            findings.append({
+                "line": line_number,
+                "severity": "High",
+                "title": "Possible hard-coded secret",
+                "snippet": line.strip()[:220],
+                "recommendation": "Remove credentials from source code. Load secrets from environment variables or a secret manager, and rotate any real secret that was exposed.",
+            })
+
+    return findings
+
+
+@app.post("/check-code")
+def check_code():
+    source = request.form.get("source_code", "")
+    language = request.form.get("language", "").lower()
+    allowed_languages = {"python", "javascript", "html"}
+    if language not in allowed_languages:
+        flash("Choose Python, JavaScript, or HTML.", "error")
+        return redirect(url_for("index"))
+    if not source.strip():
+        flash("Paste some source code before starting the review.", "error")
+        return redirect(url_for("index"))
+    if len(source) > 20000:
+        flash("Please keep the code sample below 20,000 characters.", "error")
+        return redirect(url_for("index"))
+
+    findings = analyze_source_code(source, language)
+    counts = {
+        "High": sum(item["severity"] == "High" for item in findings),
+        "Medium": sum(item["severity"] == "Medium" for item in findings),
+    }
+    return render_template(
+        "code_result.html",
+        language=language.title(),
+        findings=findings,
+        counts=counts,
+        lines=len(source.splitlines()),
+    )
+
+
 @app.errorhandler(404)
 def not_found(_error):
     return render_template("404.html"), 404
