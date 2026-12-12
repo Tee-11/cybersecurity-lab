@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <title>Website scan · CyberLab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=5) }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">◈</span> CYBER<span>LAB</span></a>
+    <a class="back" href="/">← Dashboard</a>
+  </header>
+  <main class="wrap narrow">
+    <p class="eyebrow">PASSIVE WEBSITE SECURITY REVIEW</p>
+    <h1>Scan <span>results.</span></h1>
+    <p class="muted url-break">{{ target }}</p>
+
+    <section class="stats scan-stats">
+      <article class="stat"><span>HIGH PRIORITY</span><strong>{{ high_count }}</strong><small>Findings to investigate</small></article>
+      <article class="stat"><span>MEDIUM PRIORITY</span><strong>{{ medium_count }}</strong><small>Configuration reviews</small></article>
+      <article class="stat"><span>LOW PRIORITY</span><strong>{{ low_count }}</strong><small>Informational reviews</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><p class="eyebrow">SERVER RESPONSE</p><h2>Connection details</h2></div><span class="pill">HTTP {{ status_code }}</span></div>
+      <div class="detail-row"><strong>Requested URL</strong><span class="url-break">{{ target }}</span></div>
+      <div class="detail-row"><strong>Response URL</strong><span class="url-break">{{ final_url }}</span></div>
+      <div class="detail-row"><strong>HTTP status</strong><span>{{ status_code }} {{ reason }}</span></div>
+      {% if redirect_location %}
+        <div class="notice">The website returned a redirect to {{ redirect_location }}. CyberLab did not follow it. Enter the destination separately if you are authorized to review it.</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><p class="eyebrow">SCAN FINDINGS</p><h2>Review each item</h2></div><span class="pill blue">{{ findings|length }} checks</span></div>
+      {% for item in findings %}
+        <article class="scan-finding">
+          <div class="finding-heading">
+            <strong>{{ item.title }}</strong>
+            <span class="severity {{ item.severity|lower }}">{{ item.severity }} · {{ item.status }}</span>
+          </div>
+          <p>{{ item.details }}</p>
+        </article>
+      {% endfor %}
+    </section>
+
+    <section class="panel">
+      <p class="eyebrow">SCOPE AND LIMITATIONS</p>
+      <h2>What this scanner cannot verify</h2>
+      <ul class="limits-list">
+        <li>It makes one ordinary HTTP request and reviews the response. It does not crawl the website or inspect every page.</li>
+        <li>It does not test application source code, databases, authentication, user permissions, dependencies, or business logic.</li>
+        <li>It does not run exploit attempts, password guessing, port scans, or intrusive tests.</li>
+        <li>A finding is an indicator to investigate, not proof that the site is vulnerable. A clean result does not prove the site is secure.</li>
+        <li>Some checks depend on the page and response returned. Cookie settings, for example, may differ between pages and users.</li>
+      </ul>
+    </section>
+
+    <p class="disclaimer">Only scan websites you own or have explicit permission to assess. For a full security audit, use a qualified security professional and a controlled testing plan.</p>
+    <a class="button inline-button" href="/">← Return to dashboard</a>
+    <footer>CYBERLAB · Learn defensively. Test only with permission.</footer>
+  </main>
+</body>
+</html>
