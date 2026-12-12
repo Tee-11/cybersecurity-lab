@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <title>Code review · CyberLab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=4) }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">◈</span> CYBER<span>LAB</span></a>
+    <a class="back" href="/">← Dashboard</a>
+  </header>
+  <main class="wrap narrow">
+    <p class="eyebrow">SOURCE CODE REVIEW</p>
+    <h1>Code <span>findings.</span></h1>
+    <p class="muted">Language: {{ language }} · Lines reviewed: {{ lines }}</p>
+
+    <section class="stats code-stats">
+      <article class="stat"><span>HIGH PRIORITY</span><strong>{{ counts.High }}</strong><small>Patterns needing prompt review</small></article>
+      <article class="stat"><span>MEDIUM PRIORITY</span><strong>{{ counts.Medium }}</strong><small>Patterns worth reviewing</small></article>
+      <article class="stat"><span>FINDINGS</span><strong>{{ findings|length }}</strong><small>Matches from selected rules</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><p class="eyebrow">ANALYSIS</p><h2>Potential issues</h2></div><span class="pill blue">STATIC CHECK</span></div>
+      {% for item in findings %}
+        <article class="code-finding">
+          <div class="finding-heading">
+            <strong>{{ item.title }}</strong>
+            <span class="severity {{ item.severity|lower }}">{{ item.severity }} · Line {{ item.line }}</span>
+          </div>
+          <code class="header-value">{{ item.snippet }}</code>
+          <p>{{ item.recommendation }}</p>
+        </article>
+      {% else %}
+        <p class="empty">No patterns covered by the current rules were detected in this sample.</p>
+      {% endfor %}
+    </section>
+
+    <section class="panel">
+      <p class="eyebrow">READ THIS BEFORE YOU RELY ON THE RESULT</p>
+      <h2>What this test can and cannot do</h2>
+      <ul class="limits-list">
+        <li>This is a lightweight pattern checker, not a full source-code audit or proof that the code is secure.</li>
+        <li>It may produce false positives and can miss security problems that require understanding how the whole application works.</li>
+        <li>It does not execute your code, install packages, scan a live server, or test a website's private backend.</li>
+        <li>Only paste code you own or are authorized to review. Remove passwords, API keys and private information first.</li>
+      </ul>
+    </section>
+
+    <p class="disclaimer">Fix and retest findings in a safe development environment. Get an experienced developer to review important production systems.</p>
+    <a class="button inline-button" href="/">← Return to dashboard</a>
+    <footer>CYBERLAB · Learn defensively. Test only with permission.</footer>
+  </main>
+</body>
+</html>
