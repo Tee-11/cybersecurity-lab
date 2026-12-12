@@ -42,6 +42,30 @@
       {% endfor %}
     </section>
 
+    <section class="panel link-panel">
+      <div class="panel-head"><div><p class="eyebrow">DISCOVERED URLS</p><h2>Links found on this website</h2></div><span class="pill blue">{{ discovered_links|length }} links</span></div>
+      {% if links_truncated %}<div class="notice">The display limit of 100 discovered links was reached. There may be more links on the website.</div>{% endif %}
+      {% set internal_links = discovered_links|selectattr('type', 'equalto', 'Internal')|list %}
+      {% set external_links = discovered_links|selectattr('type', 'equalto', 'External')|list %}
+      <h3 class="link-group-title">Internal links ({{ internal_links|length }})</h3>
+      {% for link in internal_links %}
+        <div class="discovered-link">
+          <span class="link-type internal">INTERNAL</span>
+          <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
+          <small>Found on: {{ link.source_page }}</small>
+        </div>
+      {% else %}<p class="empty">No internal links were found in the pages checked.</p>{% endfor %}
+      <h3 class="link-group-title">External links ({{ external_links|length }})</h3>
+      {% for link in external_links %}
+        <div class="discovered-link">
+          <span class="link-type external">EXTERNAL</span>
+          <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
+          <small>Found on: {{ link.source_page }}</small>
+        </div>
+      {% else %}<p class="empty">No external links were found in the pages checked.</p>{% endfor %}
+      <p class="muted small">Only links present in the HTML pages checked are listed. Links added later by JavaScript, hidden behind buttons, or loaded after login may not appear.</p>
+    </section>
+
     <section class="panel">
       <p class="eyebrow">SCAN COVERAGE</p>
       <h2>What was checked</h2>
