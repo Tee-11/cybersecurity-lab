@@ -119,3 +119,12 @@ textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #57e1d018}
 .severity.high{color:#ffabb4;background:#321c27;border:1px solid #67303d}
 .severity.medium{color:#ffd18a;background:#302719;border:1px solid #66502e}
 @media(max-width:520px){.code-stats{grid-template-columns:1fr}.code-finding .finding-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Passive URL scanner */
+.scan-panel{margin-top:16px}
+.scan-stats{margin:20px 0}
+.scan-finding{padding:15px 0;border-top:1px solid var(--line)}
+.scan-finding p{font-size:12px;color:var(--muted);line-height:1.7;margin:8px 0 0}
+.severity.info{color:var(--cyan);background:#102b27;border:1px solid #1e4945}
+@media(max-width:520px){.scan-stats{grid-template-columns:1fr}.scan-finding .finding-heading{align-items:flex-start;flex-direction:column}}
