@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cybersecurity Lab</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=3) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=4) }}">
 </head>
 <body>
   <header class="topbar">
@@ -57,6 +57,27 @@
         </form>
         <div class="safe-note"><strong>Use responsibly</strong><p>Only test websites you own or are authorized to assess. The checker accepts public website addresses only.</p></div>
       </article>
+    </section>
+
+
+    <section class="panel code-panel">
+      <div class="panel-head"><div><p class="eyebrow">SOURCE CODE REVIEW</p><h2>Website code tester</h2></div><span class="pill blue">STATIC ANALYSIS</span></div>
+      <p class="muted small">Paste a code sample from a website you own or are authorized to review. CyberLab checks for selected risky patterns without running the code.</p>
+      <form action="/check-code" method="post" class="check-form">
+        <label>Code language
+          <select name="language" required>
+            <option value="python">Python</option>
+            <option value="javascript">JavaScript</option>
+            <option value="html">HTML</option>
+          </select>
+        </label>
+        <label>Paste your source code
+          <textarea name="source_code" rows="14" maxlength="20000" placeholder="Paste your own website code here..." required></textarea>
+        </label>
+        <p class="code-hint">Maximum 20,000 characters. Remove passwords, API keys, private tokens and personal information before pasting.</p>
+        <button class="button" type="submit">Analyse my code →</button>
+      </form>
+      <div class="safe-note"><strong>What it checks</strong><p>Selected patterns such as dynamic code execution, possible SQL query interpolation, hard-coded secrets and risky browser DOM operations. It is not a full code audit.</p></div>
     </section>
 
     <section class="panel history">
